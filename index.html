@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Zombie Shooter</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#000;font-family:Arial,sans-serif;user-select:none}
+canvas{display:block}
+#crosshair{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-size:28px;z-index:10;pointer-events:none;text-shadow:0 0 5px #000}
+#hud,#levelHud{position:fixed;color:#fff;z-index:10;text-shadow:2px 2px 4px #000;font-size:17px;line-height:1.55}
+#hud{top:12px;left:14px}
+#levelHud{top:12px;right:14px;text-align:right}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;z-index:99999;color:#fff;text-align:center}
+.panel{min-width:310px;padding:28px;border-radius:14px;background:rgba(20,20,20,.96);box-shadow:0 0 30px rgba(0,0,0,.6)}
+.panel h1{font-size:44px;margin-bottom:12px}
+.panel p{margin:7px 0}
+button{border:0;border-radius:8px;padding:12px 25px;font-size:18px;cursor:pointer;margin-top:16px}
+#startOverlay{display:none}
+#pauseButton{position:fixed;right:14px;bottom:14px;z-index:20;padding:10px 18px;margin:0}
+.small{font-size:14px;opacity:.85}
+
+#fullscreenBtn{
+    position:fixed;
+    top:20px;
+    left:50%;
+    transform:translateX(-50%);
+    z-index:1000;
+    padding:10px 16px;
+    border:1px solid rgba(255,255,255,.25);
+    border-radius:8px;
+    background:rgba(0,0,0,.65);
+    color:#fff;
+    font-weight:700;
+    cursor:pointer;
+}
+#fullscreenBtn:hover{background:rgba(30,30,30,.85);}
+
+/* ===== LOGIN SCREEN ===== */
+#loginOverlay{display:flex;z-index:100000;background:rgba(0,0,0,.94)}
+#loginOverlay .panel h1{font-size:34px}
+.tabs{display:flex;gap:8px;margin:14px 0 10px}
+.tab{flex:1;margin:0;padding:10px;background:#2a2a2a;color:#aaa;font-size:15px;font-weight:700;letter-spacing:.5px}
+.tab.active{background:#b30000;color:#fff}
+.field{display:block;width:100%;margin:8px 0;padding:12px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#111;color:#fff;font-size:16px;outline:none;user-select:text}
+.field:focus{border-color:#ff3b3b}
+.check{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px;opacity:.85;cursor:pointer;text-align:left}
+#authError{min-height:22px;margin-top:8px;color:#ff6b6b;font-size:14px}
+#authSubmit{width:100%;background:#b30000;color:#fff;font-weight:700;margin-top:8px}
+#authSubmit:disabled{opacity:.6;cursor:wait}
+#logoutButton{background:#2a2a2a;color:#ccc;font-size:14px;padding:8px 16px;margin-top:10px}
+</style>
+</head>
+<body>
+<button id="fullscreenBtn">FULLSCREEN</button>
+
+<div id="hud">
+👤 Player: <span id="hudUser">-</span><br>
+❤️ Health: <span id="health">100</span><br>
+🎯 Score: <span id="score">0</span><br>
+🔫 Ammo: <span id="ammo">30</span>
+</div>
+
+<div id="levelHud">
+<b id="difficultyName">Beginner</b><br>
+Level <span id="level">1</span> / 30<br>
+Zombies: <span id="zombiesLeft">5</span>
+</div>
+
+<div id="crosshair">+</div>
+<button id="pauseButton">PAUSE</button>
+
+<div id="loginOverlay" class="overlay">
+<div class="panel" style="width:370px;max-width:92vw">
+<h1>3D ZOMBIE SHOOTER</h1>
+<p class="small">Log in to save your best score</p>
+<div class="tabs">
+<button type="button" class="tab active" id="tabLogin">LOG IN</button>
+<button type="button" class="tab" id="tabSignup">SIGN UP</button>
+</div>
+<form id="authForm" novalidate>
+<input class="field" id="authUser" type="text" placeholder="Username" autocomplete="username" maxlength="16" spellcheck="false" autocapitalize="off">
+<input class="field" id="authPass" type="password" placeholder="Password" autocomplete="current-password" maxlength="64">
+<input class="field" id="authPass2" type="password" placeholder="Confirm password" autocomplete="new-password" maxlength="64" style="display:none">
+<label class="check"><input type="checkbox" id="showPass"> Show password</label>
+<div id="authError" role="alert"></div>
+<button type="submit" id="authSubmit">LOG IN</button>
+</form>
+<p class="small" style="margin-top:14px">🔒 Accounts are saved only in this browser, on this device.</p>
+</div>
+</div>
+
+<div id="startOverlay" class="overlay">
+<div class="panel">
+<h1>3D ZOMBIE SHOOTER</h1>
+<p id="welcomeText"></p>
+<p class="small" id="bestText"></p>
+<p>⬆️ ⬇️ ⬅️ ➡️ = Move</p>
+<p>🖱️ Mouse = Look</p>
+<p>🖱️ Left Click = Shoot</p>
+<p>SPACE = Jump / land on blocks</p>
+<p>R = Reload</p>
+<button id="startButton">START GAME</button><br>
+<button id="logoutButton">LOG OUT</button>
+</div>
+</div>
+
+<div id="pauseOverlay" class="overlay">
+<div class="panel">
+<h1>PAUSED</h1>
+<p>Game is paused.</p>
+<button id="resumeButton">RESUME</button>
+</div>
+</div>
+
+<div id="winOverlay" class="overlay">
+<div class="panel">
+<h1 id="winTitle">YOU WIN!</h1>
+<p id="winText">Level complete!</p>
+<button id="nextLevelButton">NEXT LEVEL</button>
+</div>
+</div>
+
+<div id="loseOverlay" class="overlay">
+<div class="panel">
+<h1>YOU LOSE</h1>
+<p>Your health reached 0.</p>
+<p>Final Score: <span id="finalScore">0</span></p>
+<p>Play the same level again.</p>
+<button id="playAgainButton">PLAY AGAIN</button>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+"use strict";
+
+// ===================== AUDIO SYSTEM (Web Audio API) =====================
+let audioCtx = null;
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+}
+
+// صوت إطلاق النار
+function playShootSound() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+
+  const bufferSize = audioCtx.sampleRate * 0.15;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = buffer;
+
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(1000, now);
+  filter.frequency.exponentialRampToValueAtTime(100, now + 0.15);
+
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(0.8, now);
+  gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+
+  noise.connect(filter);
+  filter.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  noise.start(now);
+}
+
+// صوت هجوم الزومبي
+function playZombieSound() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(120, now);
+  osc.frequency.exponentialRampToValueAtTime(40, now + 0.3);
+
+  gain.gain.setValueAtTime(0.6, now);
+  gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  osc.start(now);
+  osc.stop(now + 0.3);
+}
+
+// صوت إعاده التعبئة (Reload)
+function playReloadSound() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(400, now);
+  osc.frequency.setValueAtTime(800, now + 0.1);
+
+  gain.gain.setValueAtTime(0.3, now);
+  gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  osc.start(now);
+  osc.stop(now + 0.25);
+}
+
+// ===================== SCENE =====================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb,25,120);
+
+const camera = new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,200);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x444444,2));
+
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(20,35,15);
+sun.castShadow=true;
+scene.add(sun);
+
+// ===================== GROUND =====================
+const ground=new THREE.Mesh(
+ new THREE.PlaneGeometry(200,200),
+ new THREE.MeshStandardMaterial({color:0x303030})
+);
+ground.rotation.x=-Math.PI/2;
+ground.receiveShadow=true;
+scene.add(ground);
+
+// ===================== BLOCKS =====================
+const blocks=[];
+
+function createBlock(x,y,z,sx,sy,sz,border=true){
+ const b=new THREE.Mesh(
+  new THREE.BoxGeometry(sx,sy,sz),
+  new THREE.MeshStandardMaterial({color:border?0x3d3d3d:0x777777})
+ );
+ b.position.set(x,y,z);
+ b.castShadow=true;
+ b.receiveShadow=true;
+ b.userData={sx,sy,sz,border};
+ scene.add(b);
+ blocks.push(b);
+ return b;
+}
+
+createBlock(0,2,-40,80,4,2,true);
+createBlock(0,2,40,80,4,2,true);
+createBlock(-40,2,0,2,4,80,true);
+createBlock(40,2,0,2,4,80,true);
+
+[
+ [-8,.65,0,5,1.3,5],
+ [8,.65,-6,5,1.3,5],
+ [0,.65,18,5,1.3,5],
+ [-15,.65,20,4,1.3,4],
+ [15,.65,18,4,1.3,4],
+ [0,.65,-18,6,1.3,4]
+].forEach(v=>createBlock(...v));
+
+for(let i=0;i<12;i++){
+ const x=Math.random()*60-30;
+ const z=Math.random()*60-30;
+ if(Math.hypot(x,z-10)<8){i--;continue}
+ createBlock(x,.65,z,3,1.3,3);
+}
+
+// ===================== PLAYER =====================
+const player={
+ x:0,y:2,z:10,
+ rotationY:0,rotationX:0,
+ speed:.15,
+ health:100,
+ ammo:30,
+ score:0,
+ velocityY:0,
+ grounded:true,
+ groundTop:0
+};
+
+const EYE_HEIGHT=2;
+const PLAYER_RADIUS=.42;
+const GRAVITY=.012;
+const JUMP_POWER=.25;
+const MAX_AMMO=30;
+
+camera.position.set(player.x,player.y,player.z);
+
+// ===================== GAME STATE =====================
+let gameStarted=false;
+let paused=false;
+let gameOver=false;
+let reloading=false;
+let currentLevel=1;
+const MAX_LEVELS=30;
+let levelKills=0;
+let zombies=[];
+let bullets=[];
+
+const keys={};
+
+// ===================== UI =====================
+const healthEl=document.getElementById("health");
+const scoreEl=document.getElementById("score");
+const ammoEl=document.getElementById("ammo");
+const levelEl=document.getElementById("level");
+const zombiesLeftEl=document.getElementById("zombiesLeft");
+const difficultyEl=document.getElementById("difficultyName");
+
+const startOverlay=document.getElementById("startOverlay");
+const pauseOverlay=document.getElementById("pauseOverlay");
+const winOverlay=document.getElementById("winOverlay");
+const loseOverlay=document.getElementById("loseOverlay");
+
+// يزود زومبي واحد فقط مع كل ليفل جديد (الليفل الأول = 5)
+function levelTarget(){
+ return 5 + (currentLevel - 1);
+}
+
+function difficulty(){
+ if(currentLevel<=10) return "Beginner";
+ if(currentLevel<=20) return "Medium";
+ return "Hard";
+}
+
+function updateHUD(){
+ healthEl.textContent=Math.max(0,Math.floor(player.health));
+ scoreEl.textContent=player.score;
+ ammoEl.textContent=reloading?"RELOADING":player.ammo;
+ levelEl.textContent=currentLevel;
+ difficultyEl.textContent=difficulty();
+ zombiesLeftEl.textContent=Math.max(0,levelTarget()-levelKills);
+}
+
+// ===================== INPUT =====================
+addEventListener("keydown",e=>{
+ if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code))
+    e.preventDefault();
+
+ keys[e.code]=true;
+
+ if(e.code==="Space") jump();
+ if(e.code==="KeyR") reload();
+ if(e.code==="Escape" && gameStarted && !gameOver) togglePause();
+});
+
+addEventListener("keyup",e=>keys[e.code]=false);
+
+function jump(){
+ if(!gameStarted||paused||gameOver||!player.grounded)return;
+ player.velocityY=JUMP_POWER;
+ player.grounded=false;
+}
+
+// ===================== PLAYER PLATFORM COLLISION =====================
+function insideTop(b,x,z,margin=0){
+ const hx=b.userData.sx/2-margin;
+ const hz=b.userData.sz/2-margin;
+ return Math.abs(x-b.position.x)<=hx &&
+        Math.abs(z-b.position.z)<=hz;
+}
+
+function playerBlocked(x,z){
+ for(const b of blocks){
+  if(b.userData.border)continue;
+
+  const hx=b.userData.sx/2+PLAYER_RADIUS;
+  const hz=b.userData.sz/2+PLAYER_RADIUS;
+
+  if(Math.abs(x-b.position.x)<hx && Math.abs(z-b.position.z)<hz){
+   const top=b.position.y+b.userData.sy/2;
+   if(player.groundTop>=top-.05)continue;
+   return true;
+  }
+ }
+ return false;
+}
+
+function updatePlayer(){
+ let forward=0,side=0;
+ if(keys["ArrowUp"])forward++;
+ if(keys["ArrowDown"])forward--;
+ if(keys["ArrowLeft"])side--;
+ if(keys["ArrowRight"])side++;
+
+ const fx=-Math.sin(player.rotationY);
+ const fz=-Math.cos(player.rotationY);
+ const rx=Math.cos(player.rotationY);
+ const rz=-Math.sin(player.rotationY);
+
+ const nx=player.x+(fx*forward+rx*side)*player.speed;
+ const nz=player.z+(fz*forward+rz*side)*player.speed;
+
+ if(!playerBlocked(nx,player.z))player.x=nx;
+ if(!playerBlocked(player.x,nz))player.z=nz;
+
+ player.x=Math.max(-37,Math.min(37,player.x));
+ player.z=Math.max(-37,Math.min(37,player.z));
+
+ let targetGround=0;
+ for(const b of blocks){
+  if(b.userData.border)continue;
+  const top=b.position.y+b.userData.sy/2;
+  if(insideTop(b,player.x,player.z,PLAYER_RADIUS*.2)){
+   if(top>targetGround)targetGround=top;
+  }
+ }
+
+ player.velocityY-=GRAVITY;
+ player.y+=player.velocityY;
+
+ const eyeGround=targetGround+EYE_HEIGHT;
+
+ if(player.velocityY<=0 && player.y<=eyeGround){
+  player.y=eyeGround;
+  player.velocityY=0;
+  player.grounded=true;
+  player.groundTop=targetGround;
+ }else{
+  player.grounded=false;
+ }
+
+ camera.position.set(player.x,player.y,player.z);
+ camera.rotation.order="YXZ";
+ camera.rotation.y=player.rotationY;
+ camera.rotation.x=player.rotationX;
+}
+
+// ===================== MOUSE =====================
+let mouseLocked=false;
+
+renderer.domElement.addEventListener("click",()=>{
+ initAudio();
+ if(!gameStarted||paused||gameOver)return;
+
+ if(!mouseLocked){
+  renderer.domElement.requestPointerLock();
+ }else{
+  shoot();
+ }
+});
+
+document.addEventListener("pointerlockchange",()=>{
+ mouseLocked=document.pointerLockElement===renderer.domElement;
+});
+
+document.addEventListener("mousemove",e=>{
+ if(!mouseLocked||paused||gameOver)return;
+
+ player.rotationY-=e.movementX*.002;
+ player.rotationX-=e.movementY*.002;
+ player.rotationX=Math.max(-1.3,Math.min(1.3,player.rotationX));
+});
+
+// ===================== ZOMBIE =====================
+function makeZombieFace(zombie){
+ const skin=new THREE.MeshStandardMaterial({color:0x76945b});
+
+ const nose=new THREE.Mesh(new THREE.ConeGeometry(.08,.18,8), skin);
+ nose.rotation.x=Math.PI/2;
+ nose.position.set(0,2.13,-.42);
+ zombie.add(nose);
+
+ const mouth=new THREE.Mesh(new THREE.BoxGeometry(.28,.06,.035), new THREE.MeshStandardMaterial({color:0x240000}));
+ mouth.position.set(0,1.94,-.41);
+ zombie.add(mouth);
+
+ const toothMat=new THREE.MeshStandardMaterial({color:0xe8e8d0});
+ for(let i=0;i<3;i++){
+  const tooth=new THREE.Mesh(new THREE.BoxGeometry(.045,.07,.025), toothMat);
+  tooth.position.set(-.09+i*.09,1.98,-.44);
+  zombie.add(tooth);
+ }
+}
+
+function createZombie(){
+ const z=new THREE.Group();
+
+ const body=new THREE.Mesh(new THREE.BoxGeometry(.9,1.2,.55), new THREE.MeshStandardMaterial({color:0x526b42}));
+ body.position.y=1.2;
+ body.castShadow=true;
+ z.add(body);
+
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.43,16,16), new THREE.MeshStandardMaterial({color:0x76945b}));
+ head.position.y=2.15;
+ head.castShadow=true;
+ z.add(head);
+
+ const eyeMat=new THREE.MeshBasicMaterial({color:0xff1a1a});
+ for(const x of [-.15,.15]){
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.065,10,10), eyeMat);
+  eye.position.set(x,2.23,-.39);
+  z.add(eye);
+ }
+
+ makeZombieFace(z);
+
+ const armMat=new THREE.MeshStandardMaterial({color:0x76945b});
+ for(const x of [-.65,.65]){
+  const arm=new THREE.Mesh(new THREE.BoxGeometry(.25,1.2,.25), armMat);
+  arm.position.set(x,1.3,0);
+  arm.rotation.z=x<0?-.35:.35;
+  arm.castShadow=true;
+  z.add(arm);
+ }
+
+ const legMat=new THREE.MeshStandardMaterial({color:0x263326});
+ const leftLeg=new THREE.Mesh(new THREE.BoxGeometry(.3,1,.3),legMat);
+ leftLeg.position.set(-.25,.3,0);
+ z.add(leftLeg);
+
+ const rightLeg=new THREE.Mesh(new THREE.BoxGeometry(.3,1,.3),legMat);
+ rightLeg.position.set(.25,.3,0);
+ z.add(rightLeg);
+
+ let x,zp;
+ do{
+  x=Math.random()*60-30;
+  zp=Math.random()*60-30;
+ }while(Math.hypot(x-player.x,zp-player.z)<12);
+
+ z.position.set(x,0,zp);
+ z.userData={
+  health:100,
+  velocityY:0,
+  grounded:true,
+  jumpCooldown:0,
+  leftLeg,
+  rightLeg
+ };
+
+ z.traverse(o=>{
+  if(o.isMesh)o.userData.zombie=z;
+ });
+
+ scene.add(z);
+ zombies.push(z);
+}
+
+function clearZombies(){
+ for(const z of zombies)scene.remove(z);
+ zombies.length=0;
+}
+
+function spawnLevel(){
+ clearZombies();
+ levelKills=0;
+
+ const active=Math.min(levelTarget(),30);
+ for(let i=0;i<active;i++)createZombie();
+
+ updateHUD();
+}
+
+// ===================== ZOMBIE AI =====================
+function updateZombies(){
+ for(const z of zombies){
+  const dx=player.x-z.position.x;
+  const dz=player.z-z.position.z;
+  const dist=Math.hypot(dx,dz);
+
+  if(z.userData.jumpCooldown>0)z.userData.jumpCooldown--;
+
+  if(dist>2){
+   z.position.x+=(dx/dist)*.035;
+   z.position.z+=(dz/dist)*.035;
+  }else{
+   if(!z.userData.attackCooldown) z.userData.attackCooldown=0;
+
+   if(z.userData.attackCooldown<=0){
+    player.health=Math.max(0,player.health-5);
+    z.userData.attackCooldown=35;
+    
+    playZombieSound();
+    
+    updateHUD();
+
+    if(player.health<=0){
+     player.health=0;
+     loseGame();
+    }
+   }else{
+    z.userData.attackCooldown--;
+   }
+
+   if(dist>0.001){
+    const push=.08;
+    z.position.x-=(dx/dist)*push;
+    z.position.z-=(dz/dist)*push;
+   }
+  }
+
+  z.userData.velocityY-=.012;
+  z.position.y+=z.userData.velocityY;
+
+  let groundTop=0;
+  for(const b of blocks){
+   if(b.userData.border)continue;
+   const top=b.position.y+b.userData.sy/2;
+   if(insideTop(b,z.position.x,z.position.z,.2) && top>groundTop)
+     groundTop=top;
+  }
+
+  if(z.position.y<=groundTop){
+   z.position.y=groundTop;
+   z.userData.velocityY=0;
+   z.userData.grounded=true;
+  }else{
+   z.userData.grounded=false;
+  }
+
+  let needsJump=false;
+  for(const b of blocks){
+   if(b.userData.border)continue;
+   const dxB=Math.abs(z.position.x-b.position.x);
+   const dzB=Math.abs(z.position.z-b.position.z);
+
+   if(dxB<2.3 && dzB<2.3 && b.position.y<2.5){
+    needsJump=true;
+    break;
+   }
+  }
+
+  if(needsJump && z.userData.grounded && z.userData.jumpCooldown<=0){
+   z.userData.velocityY=.22;
+   z.userData.grounded=false;
+   z.userData.jumpCooldown=60;
+  }
+
+  z.lookAt(player.x,z.position.y+1,player.z);
+
+  if(dist>2){
+   const t=performance.now()*.008;
+   z.userData.leftLeg.rotation.x=Math.sin(t)*.5;
+   z.userData.rightLeg.rotation.x=-Math.sin(t)*.5;
+  }
+ }
+}
+
+// ===================== BULLET =====================
+const raycaster=new THREE.Raycaster();
+
+function createBulletVisual(){
+ const bullet=new THREE.Mesh(
+  new THREE.CylinderGeometry(.025,.025,.55,8),
+  new THREE.MeshStandardMaterial({
+   color:0xffd36a,
+   emissive:0xff7a00,
+   emissiveIntensity:2
+  })
+ );
+
+ bullet.rotation.x=Math.PI/2;
+ bullet.position.copy(camera.position);
+
+ const dir=new THREE.Vector3(0,0,-1)
+  .applyQuaternion(camera.quaternion)
+  .normalize();
+
+ bullet.quaternion.setFromUnitVectors(
+  new THREE.Vector3(0,1,0),dir
+ );
+
+ scene.add(bullet);
+
+ const start=bullet.position.clone();
+ bullet.userData={dir,start,life:70};
+ bullets.push(bullet);
+}
+
+function updateBullets(){
+ for(let i=bullets.length-1;i>=0;i--){
+  const b=bullets[i];
+  b.position.addScaledVector(b.userData.dir,.9);
+  b.userData.life--;
+
+  if(b.userData.life<=0){
+   scene.remove(b);
+   bullets.splice(i,1);
+  }
+ }
+}
+
+// ===================== SHOOT =====================
+function shoot(){
+ if(!gameStarted||paused||gameOver||reloading)return;
+
+ if(player.ammo<=0){
+  reload();
+  return;
+ }
+
+ playShootSound();
+
+ player.ammo--;
+ updateHUD();
+ createBulletVisual();
+
+ raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+
+ const objects=[];
+ for(const z of zombies){
+  z.traverse(o=>{
+   if(o.isMesh)objects.push(o);
+  });
+ }
+
+ const hits=raycaster.intersectObjects(objects,false);
+
+ if(hits.length){
+  const target=hits[0].object.userData.zombie;
+
+  if(target && zombies.includes(target)){
+   target.userData.health-=50;
+
+   const flash=new THREE.Mesh(
+    new THREE.SphereGeometry(.12,8,8),
+    new THREE.MeshBasicMaterial({color:0xffcc55})
+   );
+   flash.position.copy(hits[0].point);
+   scene.add(flash);
+   setTimeout(()=>scene.remove(flash),70);
+
+   if(target.userData.health<=0){
+    scene.remove(target);
+    const index=zombies.indexOf(target);
+    if(index!==-1)zombies.splice(index,1);
+
+    levelKills++;
+    player.score+=100;
+    updateHUD();
+
+    if(levelKills>=levelTarget()){
+     winLevel();
+    }else if(zombies.length<Math.min(levelTarget()-levelKills,30)){
+     createZombie();
+    }
+   }
+  }
+ }
+}
+
+// ===================== RELOAD =====================
+function reload(){
+ if(!gameStarted||paused||gameOver||reloading||player.ammo>=MAX_AMMO)return;
+
+ playReloadSound();
+ reloading=true;
+ updateHUD();
+
+ setTimeout(()=>{
+  if(gameOver)return;
+  player.ammo=MAX_AMMO;
+  reloading=false;
+  updateHUD();
+ },1000);
+}
+
+// ===================== PAUSE =====================
+function togglePause(){
+ if(!gameStarted||gameOver)return;
+ paused=!paused;
+
+ if(paused){
+  pauseOverlay.style.display="flex";
+  if(document.pointerLockElement)document.exitPointerLock();
+ }else{
+  pauseOverlay.style.display="none";
+  renderer.domElement.requestPointerLock();
+ }
+}
+
+document.getElementById("pauseButton").onclick=togglePause;
+document.getElementById("resumeButton").onclick=togglePause;
+
+// ===================== WIN =====================
+function winLevel(){
+ if(gameOver)return;
+
+ gameStarted=true;
+ paused=true;
+
+ if(document.pointerLockElement)document.exitPointerLock();
+
+ clearZombies();
+
+ if(currentLevel<MAX_LEVELS){
+  document.getElementById("winTitle").textContent="YOU WIN!";
+  document.getElementById("winText").textContent=
+    "You completed Level "+currentLevel+" ("+difficulty()+").";
+  document.getElementById("nextLevelButton").textContent="NEXT LEVEL";
+ }else{
+  document.getElementById("winTitle").textContent="YOU WIN!";
+  document.getElementById("winText").textContent=
+    "You completed all 30 levels!";
+  document.getElementById("nextLevelButton").textContent="PLAY AGAIN";
+ }
+
+ if(window.saveProgress)window.saveProgress(currentLevel);
+
+ winOverlay.style.display="flex";
+}
+
+// ===================== NEXT LEVEL =====================
+document.getElementById("nextLevelButton").onclick=()=>{
+ winOverlay.style.display="none";
+ paused=false;
+ player.health=100;
+ player.ammo=MAX_AMMO;
+ player.velocityY=0;
+ player.groundTop=0;
+ player.y=2;
+
+ if(currentLevel<MAX_LEVELS){
+  currentLevel++;
+ }else{
+  currentLevel=1;
+  player.score=0;
+ }
+
+ spawnLevel();
+ updateHUD();
+ renderer.domElement.requestPointerLock();
+};
+
+// ===================== LOSE =====================
+function loseGame(){
+ if(gameOver) return;
+
+ gameOver=true;
+ paused=true;
+ player.health=0;
+ reloading=false;
+
+ const lose=document.getElementById("loseOverlay");
+ const pause=document.getElementById("pauseOverlay");
+ const win=document.getElementById("winOverlay");
+
+ if(document.pointerLockElement) document.exitPointerLock();
+
+ if(pause) pause.style.display="none";
+ if(win) win.style.display="none";
+ if(lose){
+   const finalScoreEl = document.getElementById("finalScore");
+   if(finalScoreEl) finalScoreEl.textContent=player.score;
+   lose.style.display="flex";
+   lose.style.zIndex="99999";
+ }
+ if(window.saveProgress)window.saveProgress(0);
+ updateHUD();
+}
+
+document.getElementById("playAgainButton").onclick=()=>{
+ document.getElementById("loseOverlay").style.display="none";
+
+ gameOver=false;
+ paused=false;
+ reloading=false;
+ player.health=100;
+ player.ammo=MAX_AMMO;
+ player.velocityY=0;
+ player.x=0;
+ player.y=2;
+ player.z=10;
+ player.rotationX=0;
+ player.rotationY=0;
+
+ spawnLevel();
+ updateHUD();
+ renderer.domElement.requestPointerLock();
+};
+
+// ===================== START =====================
+document.getElementById("startButton").onclick=()=>{
+ initAudio();
+ startOverlay.style.display="none";
+ gameStarted=true;
+ paused=false;
+ gameOver=false;
+ currentLevel=1;
+ player.health=100;
+ player.ammo=MAX_AMMO;
+ player.score=0;
+ spawnLevel();
+ updateHUD();
+ renderer.domElement.requestPointerLock();
+};
+
+// ===================== RESIZE =====================
+addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+
+// ===================== LOOP =====================
+function animate(){
+ requestAnimationFrame(animate);
+
+ if(gameStarted&&!paused&&!gameOver){
+  updatePlayer();
+  updateZombies();
+  updateBullets();
+ }
+
+ renderer.render(scene,camera);
+}
+
+updateHUD();
+animate();
+</script>
+
+<script>
+(function(){
+  const btn = document.getElementById('fullscreenBtn');
+  if(!btn) return;
+
+  function updateFullscreenButton(){
+    btn.textContent = document.fullscreenElement ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
+  }
+
+  btn.addEventListener('click', async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (e) {
+      console.warn('Fullscreen was not available:', e);
+    }
+  });
+
+  document.addEventListener('fullscreenchange', updateFullscreenButton);
+  updateFullscreenButton();
+})();
+</script>
+
+<script>
+// ===================== LOGIN SYSTEM (saved locally in this browser) =====================
+(function(){
+  "use strict";
+
+  const USERS_KEY = "zs_users_v1";
+  const SESSION_KEY = "zs_session_v1";
+  const $ = id => document.getElementById(id);
+
+  const loginOverlay = $("loginOverlay");
+  const startOverlayEl = $("startOverlay");
+  const form = $("authForm");
+  const userEl = $("authUser");
+  const passEl = $("authPass");
+  const pass2El = $("authPass2");
+  const showPassEl = $("showPass");
+  const errEl = $("authError");
+  const submitBtn = $("authSubmit");
+  const tabLogin = $("tabLogin");
+  const tabSignup = $("tabSignup");
+
+  let mode = "login";
+  let currentUserKey = null;
+
+  // Typing in the login form must not trigger game keys (Space = jump, R = reload...)
+  ["keydown","keyup"].forEach(t => loginOverlay.addEventListener(t, e => e.stopPropagation()));
+
+  // ---------- storage ----------
+  function loadUsers(){
+    try { return JSON.parse(localStorage.getItem(USERS_KEY)) || {}; }
+    catch(e){ return {}; }
+  }
+  function saveUsers(users){
+    localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  }
+
+  // ---------- password hashing (passwords are never stored as plain text) ----------
+  const enc = new TextEncoder();
+
+  function toHex(buf){
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,"0")).join("");
+  }
+  function randomSalt(){
+    const a = new Uint8Array(16);
+    crypto.getRandomValues(a);
+    return toHex(a);
+  }
+  // simple fallback, only used if the browser has no crypto.subtle
+  function cyrb53(str){
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for(let i = 0, ch; i < str.length; i++){
+      ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+  }
+  const hasSubtle = !!(window.crypto && crypto.subtle);
+
+  async function hashPassword(pw, salt, method){
+    method = method || (hasSubtle ? "p1" : "f1");
+    if(method === "p1"){
+      if(!hasSubtle) throw new Error("no-subtle");
+      const key = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits(
+        { name:"PBKDF2", salt:enc.encode(salt), iterations:150000, hash:"SHA-256" }, key, 256);
+      return "p1:" + toHex(bits);
+    }
+    return "f1:" + cyrb53(salt + ":" + pw);
+  }
+
+  // ---------- UI helpers ----------
+  function showError(msg){ errEl.textContent = msg || ""; }
+
+  function setMode(m){
+    mode = m;
+    const signup = (m === "signup");
+    tabLogin.classList.toggle("active", !signup);
+    tabSignup.classList.toggle("active", signup);
+    pass2El.style.display = signup ? "block" : "none";
+    passEl.autocomplete = signup ? "new-password" : "current-password";
+    submitBtn.textContent = signup ? "CREATE ACCOUNT" : "LOG IN";
+    showError("");
+  }
+  tabLogin.onclick = () => setMode("login");
+  tabSignup.onclick = () => setMode("signup");
+
+  showPassEl.onchange = () => {
+    const type = showPassEl.checked ? "text" : "password";
+    passEl.type = type;
+    pass2El.type = type;
+  };
+
+  function refreshStartPanel(){
+    const users = loadUsers();
+    const u = currentUserKey && users[currentUserKey];
+    if(!u) return;
+    $("welcomeText").textContent = "Welcome, " + u.name + "!";
+    $("hudUser").textContent = u.name;
+    $("bestText").textContent =
+      "Best score: " + (u.bestScore || 0) + "  |  Levels cleared: " + (u.bestLevel || 0) + " / 30";
+  }
+
+  function openSession(key){
+    currentUserKey = key;
+    try { localStorage.setItem(SESSION_KEY, key); } catch(e){}
+    refreshStartPanel();
+    form.reset();
+    showError("");
+    setMode("login");
+    loginOverlay.style.display = "none";
+    startOverlayEl.style.display = "flex";
+  }
+
+  function closeSession(){
+    currentUserKey = null;
+    try { localStorage.removeItem(SESSION_KEY); } catch(e){}
+    startOverlayEl.style.display = "none";
+    loginOverlay.style.display = "flex";
+    $("hudUser").textContent = "-";
+    userEl.focus();
+  }
+
+  // ---------- sign up / log in ----------
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    showError("");
+
+    const name = userEl.value.trim();
+    const pw = passEl.value;
+
+    if(!/^[A-Za-z0-9_]{3,16}$/.test(name)){
+      return showError("Username: 3-16 letters, numbers or _ only");
+    }
+    if(pw.length < 6){
+      return showError("Password must be at least 6 characters");
+    }
+
+    const key = name.toLowerCase();
+    submitBtn.disabled = true;
+
+    try{
+      const users = loadUsers();
+
+      if(mode === "signup"){
+        if(pw !== pass2El.value) return showError("Passwords don't match");
+        if(users[key]) return showError("This username is already taken");
+
+        const salt = randomSalt();
+        const hash = await hashPassword(pw, salt);
+        users[key] = { name, salt, hash, created:Date.now(), bestScore:0, bestLevel:0 };
+        saveUsers(users);
+        openSession(key);
+      }else{
+        const u = users[key];
+        if(!u) return showError("Wrong username or password");
+        const method = (u.hash || "").split(":")[0];
+        const attempt = await hashPassword(pw, u.salt, method);
+        if(attempt !== u.hash) return showError("Wrong username or password");
+        openSession(key);
+      }
+    }catch(err){
+      showError("Couldn't read or save data in this browser. Try opening the game in a normal (non-private) window.");
+    }finally{
+      submitBtn.disabled = false;
+    }
+  });
+
+  $("logoutButton").onclick = closeSession;
+
+  // ---------- save progress (called by the game when you win or lose a level) ----------
+  window.saveProgress = function(completedLevel){
+    if(!currentUserKey) return;
+    try{
+      const users = loadUsers();
+      const u = users[currentUserKey];
+      if(!u) return;
+      u.bestScore = Math.max(u.bestScore || 0, player.score);
+      if(completedLevel) u.bestLevel = Math.max(u.bestLevel || 0, completedLevel);
+      saveUsers(users);
+    }catch(e){}
+  };
+
+  // ---------- auto login if a session is already saved ----------
+  (function init(){
+    let saved = null;
+    try { saved = localStorage.getItem(SESSION_KEY); } catch(e){}
+    if(saved && loadUsers()[saved]){
+      openSession(saved);
+    }else{
+      loginOverlay.style.display = "flex";
+      userEl.focus();
+    }
+  })();
+})();
+</script>
+
+</body>
+</html>
